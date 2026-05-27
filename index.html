@@ -1,0 +1,3280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="FileScope is a private universal file viewer that runs locally in your browser.">
+  <title>FileScope — Universal File Viewer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='27' fill='%233b82f6'/%3E%3Ccircle cx='32' cy='32' r='16' fill='white'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23080c14'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link id="highlightTheme" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <style>
+    :root {
+      --bg-primary: #080c14;
+      --bg-secondary: rgba(15, 21, 32, 0.82);
+      --bg-tertiary: rgba(22, 30, 46, 0.88);
+      --border-color: #1e2d45;
+      --accent-blue: #3b82f6;
+      --accent-cyan: #06b6d4;
+      --accent-green: #10b981;
+      --accent-orange: #f59e0b;
+      --accent-red: #ef4444;
+      --accent-purple: #a855f7;
+      --text-primary: #e2e8f0;
+      --text-muted: #4b6280;
+      --text-dim: #2a3a50;
+      --panel-shadow: 0 20px 70px rgba(0, 0, 0, 0.32);
+      --focus-glow: 0 0 0 4px rgba(59, 130, 246, 0.3);
+      --radius-big: 18px;
+      --radius-card: 14px;
+      --radius-small: 10px;
+      --top-height: 56px;
+      --status-height: 28px;
+      --fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      --mono: "JetBrains Mono", monospace;
+      --ui: "Outfit", system-ui, sans-serif;
+    }
+
+    body.light {
+      --bg-primary: #f8fafc;
+      --bg-secondary: rgba(255, 255, 255, 0.9);
+      --bg-tertiary: rgba(241, 245, 249, 0.92);
+      --border-color: #e2e8f0;
+      --text-primary: #0f172a;
+      --text-muted: #64748b;
+      --text-dim: #94a3b8;
+      --panel-shadow: 0 18px 50px rgba(15, 23, 42, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      font-family: var(--ui);
+      color: var(--text-primary);
+      background: var(--bg-primary);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      overflow: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: -20%;
+      z-index: -2;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(59, 130, 246, 0.14), transparent 28%),
+        radial-gradient(circle at 80% 30%, rgba(6, 182, 212, 0.1), transparent 24%),
+        radial-gradient(circle at 50% 80%, rgba(168, 85, 247, 0.1), transparent 26%);
+      animation: slowGlow 18s ease-in-out infinite alternate;
+    }
+
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      opacity: 0.16;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+
+    @keyframes slowGlow {
+      from { transform: translate3d(-2%, -1%, 0) scale(1); }
+      to { transform: translate3d(2%, 1%, 0) scale(1.05); }
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    button {
+      border: 0;
+      color: var(--text-primary);
+      background: transparent;
+      cursor: pointer;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-glow);
+    }
+
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--top-height);
+      z-index: 50;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 18px;
+      padding: 0 18px;
+      border-bottom: 1px solid var(--border-color);
+      background: var(--bg-tertiary);
+      backdrop-filter: blur(12px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      flex: 0 0 auto;
+      filter: drop-shadow(0 0 18px rgba(59, 130, 246, 0.45));
+    }
+
+    .brand-name {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0;
+      background: linear-gradient(120deg, var(--accent-blue), var(--accent-cyan));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .tagline {
+      display: block;
+      margin-top: 1px;
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .tabs {
+      position: relative;
+      display: flex;
+      align-items: center;
+      padding: 4px;
+      border: 1px solid var(--border-color);
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.12);
+    }
+
+    .tab-btn {
+      position: relative;
+      z-index: 2;
+      padding: 7px 16px;
+      border-radius: 999px;
+      color: var(--text-muted);
+      font-size: 14px;
+      font-weight: 600;
+      transition: color var(--fast);
+    }
+
+    .tab-btn.active {
+      color: var(--text-primary);
+    }
+
+    .tab-slider {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: calc(50% - 4px);
+      height: calc(100% - 8px);
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.24), rgba(6, 182, 212, 0.18));
+      border: 1px solid rgba(59, 130, 246, 0.28);
+      transition: transform var(--fast);
+    }
+
+    .tabs.about-on .tab-slider {
+      transform: translateX(100%);
+    }
+
+    .top-actions {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .theme-btn {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      border: 1px solid var(--border-color);
+      background: rgba(255, 255, 255, 0.04);
+      transition: transform var(--fast), border-color var(--fast), background var(--fast);
+    }
+
+    .theme-btn:hover {
+      transform: scale(1.06);
+      border-color: var(--accent-cyan);
+      background: rgba(6, 182, 212, 0.12);
+    }
+
+    .eyes-wrap {
+      width: 116px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .eye-svg {
+      width: 52px;
+      height: 52px;
+      overflow: visible;
+      animation: eyeFloat 2.9s ease-in-out infinite;
+      transform-origin: center;
+    }
+
+    .eye-svg.second {
+      animation-delay: 0.3s;
+    }
+
+    @keyframes eyeFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-3px); }
+    }
+
+    .eye-ring {
+      fill: #f5e6c8;
+      stroke: rgba(71, 45, 11, 0.32);
+      stroke-width: 1.5;
+    }
+
+    .eye-sclera {
+      fill: #ffffff;
+      transition: fill var(--fast);
+    }
+
+    body.light .eye-sclera {
+      fill: #fffef0;
+    }
+
+    .eye-lid-line {
+      fill: none;
+      stroke: rgba(61, 40, 12, 0.5);
+      stroke-width: 2.2;
+      stroke-linecap: round;
+    }
+
+    .iris {
+      fill: url(#irisGradient);
+      transition: transform var(--fast);
+    }
+
+    .pupil {
+      fill: #020617;
+      transform-origin: center;
+      transition: r var(--fast);
+    }
+
+    .pupil-glow {
+      fill: white;
+      opacity: 0.9;
+    }
+
+    .lid-cover {
+      fill: #f5e6c8;
+      transform: scaleY(0);
+      transform-origin: 26px 0;
+    }
+
+    .eye-svg.blinking .lid-cover {
+      animation: blinkCover 0.32s ease-in-out;
+    }
+
+    @keyframes blinkCover {
+      0%, 100% { transform: scaleY(0); }
+      50% { transform: scaleY(1); }
+    }
+
+    .eyes-wrap.surprised .iris-group {
+      transform: scale(1.11);
+      transform-origin: center;
+    }
+
+    .eyes-wrap.drag-eyes .pupil {
+      r: 6.2;
+    }
+
+    .app {
+      height: 100vh;
+      padding-top: var(--top-height);
+      padding-bottom: var(--status-height);
+      overflow: hidden;
+    }
+
+    .screen {
+      display: none;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    .viewer-screen {
+      height: 100%;
+      padding: 22px;
+      overflow: hidden;
+    }
+
+    .empty-layout {
+      height: 100%;
+      display: grid;
+      place-items: center;
+      overflow: auto;
+      padding: 20px;
+    }
+
+    .empty-inner {
+      width: min(760px, 100%);
+    }
+
+    .drop-zone {
+      position: relative;
+      min-height: 420px;
+      width: min(600px, 100%);
+      margin: 0 auto;
+      padding: 28px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      border-radius: 28px;
+      background:
+        linear-gradient(var(--bg-secondary), var(--bg-secondary)) padding-box,
+        conic-gradient(from var(--spin-angle), var(--accent-blue), var(--accent-cyan), var(--accent-purple), var(--accent-blue)) border-box;
+      border: 2px dashed transparent;
+      box-shadow: var(--panel-shadow);
+      backdrop-filter: blur(12px);
+      animation: borderSpin 7s linear infinite, dropPulse 3.5s ease-in-out infinite;
+      transition: transform var(--fast), background var(--fast), border var(--fast);
+    }
+
+    @property --spin-angle {
+      syntax: "<angle>";
+      initial-value: 0deg;
+      inherits: false;
+    }
+
+    @keyframes borderSpin {
+      to { --spin-angle: 360deg; }
+    }
+
+    @keyframes dropPulse {
+      0%, 100% { box-shadow: 0 0 0 rgba(59, 130, 246, 0), var(--panel-shadow); }
+      50% { box-shadow: 0 0 36px rgba(59, 130, 246, 0.18), var(--panel-shadow); }
+    }
+
+    .drop-zone.drag-over {
+      transform: scale(1.02);
+      border-style: solid;
+      background:
+        linear-gradient(rgba(6, 182, 212, 0.13), rgba(59, 130, 246, 0.08)) padding-box,
+        linear-gradient(135deg, var(--accent-cyan), var(--accent-blue)) border-box;
+    }
+
+    .upload-icon {
+      width: 82px;
+      height: 82px;
+      margin: 0 auto 18px;
+      color: var(--accent-cyan);
+      filter: drop-shadow(0 0 25px rgba(6, 182, 212, 0.35));
+    }
+
+    .drop-zone h1 {
+      margin: 0;
+      font-size: clamp(30px, 5vw, 46px);
+      line-height: 1.05;
+      letter-spacing: 0;
+    }
+
+    .drop-zone p {
+      max-width: 460px;
+      margin: 14px auto 24px;
+      color: var(--text-muted);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    .primary-btn,
+    .soft-btn,
+    .danger-btn,
+    .tiny-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: 12px;
+      transition: transform var(--fast), background var(--fast), border-color var(--fast), color var(--fast);
+      white-space: nowrap;
+    }
+
+    .primary-btn {
+      padding: 12px 18px;
+      color: white;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+      box-shadow: 0 12px 30px rgba(59, 130, 246, 0.26);
+    }
+
+    .primary-btn:hover,
+    .soft-btn:hover,
+    .danger-btn:hover,
+    .tiny-btn:hover {
+      transform: scale(1.01);
+    }
+
+    .soft-btn {
+      padding: 9px 12px;
+      border: 1px solid var(--border-color);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .soft-btn.active {
+      color: white;
+      border-color: rgba(59, 130, 246, 0.5);
+      background: rgba(59, 130, 246, 0.22);
+    }
+
+    .danger-btn {
+      padding: 9px 12px;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      background: rgba(239, 68, 68, 0.12);
+      color: #fecaca;
+      font-weight: 600;
+    }
+
+    .tiny-btn {
+      min-height: 34px;
+      padding: 7px 10px;
+      border: 1px solid var(--border-color);
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .recent {
+      margin: 24px auto 0;
+      width: min(600px, 100%);
+      display: none;
+    }
+
+    .recent.show {
+      display: block;
+    }
+
+    .recent-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .recent h2 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .recent-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .recent-card {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 10px;
+      padding: 13px;
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      background: var(--bg-secondary);
+      backdrop-filter: blur(12px);
+      cursor: pointer;
+      transition: transform var(--fast), border-color var(--fast);
+    }
+
+    .recent-card:hover {
+      transform: scale(1.01);
+      border-color: var(--accent-cyan);
+    }
+
+    .recent-icon {
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: rgba(59, 130, 246, 0.14);
+      color: var(--accent-cyan);
+      font-weight: 800;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .recent-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 700;
+    }
+
+    .recent-meta {
+      margin-top: 3px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .file-workspace {
+      height: 100%;
+      display: none;
+      grid-template-rows: auto auto 1fr;
+      min-height: 0;
+      border: 1px solid var(--border-color);
+      border-radius: 18px;
+      overflow: hidden;
+      background: rgba(15, 21, 32, 0.46);
+      box-shadow: var(--panel-shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    .file-workspace.show {
+      display: grid;
+    }
+
+    .file-info {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-color);
+      background: var(--bg-secondary);
+    }
+
+    .file-left {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .file-icon {
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: rgba(59, 130, 246, 0.16);
+      color: var(--accent-cyan);
+      font-size: 17px;
+    }
+
+    .file-name {
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 46vw;
+    }
+
+    .file-meta {
+      margin-top: 3px;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 40px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      color: white;
+      background: var(--text-dim);
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .badge-js,
+    .badge-ts { background: #a16207; }
+    .badge-py,
+    .badge-env,
+    .badge-json { background: #047857; }
+    .badge-md,
+    .badge-special { background: #7e22ce; }
+    .badge-html { background: #c2410c; }
+    .badge-css { background: #0369a1; }
+    .badge-java { background: #b91c1c; }
+    .badge-rs { background: #9a3412; }
+    .badge-go,
+    .badge-csv,
+    .badge-tsv { background: #0f766e; }
+    .badge-sql { background: #4338ca; }
+    .badge-sh,
+    .badge-bat,
+    .badge-ps1 { background: #52525b; }
+    .badge-pdf,
+    .badge-bin { background: #dc2626; }
+    .badge-img,
+    .badge-svg,
+    .badge-audio,
+    .badge-video { background: #be185d; }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-color);
+      background: var(--bg-tertiary);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .toolbar .spacer {
+      flex: 1 1 auto;
+    }
+
+    .tool-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .font-badge,
+    .match-badge {
+      min-width: 42px;
+      text-align: center;
+      padding: 6px 8px;
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      color: var(--text-muted);
+      background: rgba(255,255,255,0.03);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .search-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 4px;
+      background: rgba(0,0,0,0.12);
+    }
+
+    .search-input {
+      width: 0;
+      opacity: 0;
+      padding: 0;
+      border: 0;
+      color: var(--text-primary);
+      background: transparent;
+      transition: width var(--fast), opacity var(--fast);
+    }
+
+    .search-wrap.open .search-input {
+      width: 210px;
+      opacity: 1;
+      padding: 6px 4px;
+    }
+
+    .viewer-panel {
+      position: relative;
+      min-height: 0;
+      overflow: auto;
+      background: rgba(8, 12, 20, 0.42);
+    }
+
+    body.light .viewer-panel {
+      background: rgba(241, 245, 249, 0.72);
+    }
+
+    .viewer-content {
+      min-height: 100%;
+      padding: 18px;
+    }
+
+    .code-box {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: var(--viewer-font, 14px);
+      line-height: 1.65;
+      color: var(--text-primary);
+    }
+
+    .code-line {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      min-height: 22px;
+    }
+
+    .line-number {
+      min-width: 54px;
+      padding-right: 14px;
+      color: var(--text-dim);
+      text-align: right;
+      user-select: none;
+      border-right: 1px solid rgba(75, 98, 128, 0.16);
+      margin-right: 14px;
+    }
+
+    .hide-lines .line-number {
+      display: none;
+    }
+
+    .line-text {
+      white-space: pre;
+      overflow-wrap: normal;
+      min-width: 0;
+    }
+
+    .wrap-lines .line-text {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    mark.search-mark {
+      color: #111827;
+      background: rgba(250, 204, 21, 0.66);
+      border-radius: 4px;
+      padding: 0 2px;
+    }
+
+    mark.search-current {
+      background: var(--accent-orange);
+      outline: 1px solid rgba(255,255,255,0.45);
+    }
+
+    .markdown-view {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 26px;
+      color: var(--text-primary);
+      line-height: 1.8;
+      font-size: 17px;
+    }
+
+    .markdown-view h1 {
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+      font-size: 34px;
+      line-height: 1.2;
+    }
+
+    .markdown-view h2,
+    .markdown-view h3 {
+      margin-top: 1.6em;
+    }
+
+    .markdown-view code {
+      padding: 2px 6px;
+      border-radius: 7px;
+      background: rgba(59, 130, 246, 0.12);
+      font-family: var(--mono);
+      font-size: 0.92em;
+    }
+
+    .markdown-view pre {
+      overflow: auto;
+      padding: 16px;
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      background: #0d1117;
+    }
+
+    .markdown-view blockquote {
+      margin: 18px 0;
+      padding: 8px 18px;
+      border-left: 4px solid var(--accent-cyan);
+      color: var(--text-muted);
+      background: rgba(6, 182, 212, 0.07);
+      border-radius: 0 12px 12px 0;
+    }
+
+    .markdown-view table,
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .markdown-view th,
+    .markdown-view td,
+    .data-table th,
+    .data-table td {
+      padding: 10px 12px;
+      border: 1px solid var(--border-color);
+      text-align: left;
+    }
+
+    .markdown-view tr:nth-child(even),
+    .data-table tr:nth-child(even) {
+      background: rgba(255, 255, 255, 0.035);
+    }
+
+    .markdown-view img {
+      max-width: 100%;
+      border-radius: 14px;
+    }
+
+    .json-tree {
+      padding: 20px;
+      font-family: var(--mono);
+      font-size: var(--viewer-font, 14px);
+      line-height: 1.7;
+    }
+
+    .json-line {
+      margin-left: calc(var(--level) * 20px);
+      white-space: pre-wrap;
+    }
+
+    .json-toggle {
+      color: var(--accent-cyan);
+      cursor: pointer;
+      user-select: none;
+      margin-right: 6px;
+    }
+
+    .json-key { color: #93c5fd; }
+    .json-string { color: var(--accent-green); }
+    .json-number { color: var(--accent-orange); }
+    .json-bool { color: var(--accent-blue); }
+    .json-null { color: var(--accent-red); }
+    .json-child.collapsed { display: none; }
+
+    .table-wrap {
+      padding: 18px;
+      overflow: auto;
+    }
+
+    .data-table {
+      min-width: 720px;
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+
+    .data-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--bg-tertiary);
+      resize: horizontal;
+      overflow: auto;
+      min-width: 120px;
+    }
+
+    .data-table .row-head {
+      position: sticky;
+      left: 0;
+      z-index: 3;
+      min-width: 60px;
+      width: 60px;
+      color: var(--text-dim);
+      background: var(--bg-tertiary);
+      text-align: right;
+    }
+
+    .warning-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      padding: 12px 14px;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 14px;
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.12);
+    }
+
+    .image-stage,
+    .svg-stage,
+    .media-stage,
+    .pdf-stage,
+    .html-stage {
+      min-height: 100%;
+      padding: 18px;
+    }
+
+    .image-frame {
+      min-height: calc(100vh - 210px);
+      display: grid;
+      place-items: center;
+      border-radius: 16px;
+      border: 1px solid var(--border-color);
+      background-color: #111827;
+      background-image:
+        linear-gradient(45deg, rgba(255,255,255,0.08) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255,255,255,0.08) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.08) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.08) 75%);
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      background-size: 20px 20px;
+      overflow: auto;
+    }
+
+    .image-frame img {
+      max-width: 100%;
+      max-height: 100%;
+      transform: scale(var(--image-zoom, 1));
+      transform-origin: center;
+      transition: transform var(--fast);
+    }
+
+    .svg-preview {
+      width: min(960px, 100%);
+      margin: 0 auto;
+      padding: 24px;
+      border: 1px solid var(--border-color);
+      border-radius: 18px;
+      background: rgba(255,255,255,0.06);
+      overflow: auto;
+    }
+
+    .svg-preview svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .pdf-tools-line {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+
+    .pdf-page {
+      display: block;
+      margin: 0 auto 22px;
+      border-radius: 8px;
+      background: white;
+      box-shadow: 0 20px 70px rgba(0,0,0,0.35);
+    }
+
+    .html-warning {
+      margin-bottom: 12px;
+    }
+
+    .html-frame {
+      width: 100%;
+      height: calc(100vh - 245px);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      background: white;
+    }
+
+    .binary-card,
+    .error-card,
+    .audio-card,
+    .video-card {
+      width: min(720px, 100%);
+      margin: 40px auto;
+      padding: 28px;
+      border: 1px solid var(--border-color);
+      border-radius: 20px;
+      background: var(--bg-secondary);
+      box-shadow: var(--panel-shadow);
+      text-align: center;
+      backdrop-filter: blur(12px);
+    }
+
+    .warn-dot {
+      width: 70px;
+      height: 70px;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 18px;
+      border-radius: 50%;
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--accent-red);
+      font-size: 34px;
+      animation: warnPulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes warnPulse {
+      0%, 100% { box-shadow: 0 0 0 rgba(239, 68, 68, 0); }
+      50% { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0.08); }
+    }
+
+    .audio-icon {
+      width: 78px;
+      height: 78px;
+      display: grid;
+      place-items: center;
+      margin: 0 auto 14px;
+      border-radius: 24px;
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.22), rgba(6, 182, 212, 0.18));
+      font-size: 34px;
+      animation: audioPulse 2s ease-in-out infinite;
+    }
+
+    @keyframes audioPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    .custom-player {
+      margin-top: 20px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .range {
+      width: 100%;
+      accent-color: var(--accent-blue);
+    }
+
+    .video-box {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      background: black;
+      border: 1px solid var(--border-color);
+    }
+
+    .video-box video {
+      width: 100%;
+      max-height: 62vh;
+      display: block;
+      background: black;
+    }
+
+    .video-controls {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: grid;
+      grid-template-columns: auto 1fr auto auto;
+      align-items: center;
+      gap: 10px;
+      padding: 12px;
+      background: linear-gradient(transparent, rgba(0,0,0,0.72));
+    }
+
+    .about-screen {
+      height: 100%;
+      overflow: auto;
+      padding: 40px 22px;
+    }
+
+    .about-card {
+      width: min(850px, 100%);
+      margin: 0 auto;
+      padding: 34px;
+      border: 1px solid var(--border-color);
+      border-radius: 22px;
+      background: var(--bg-secondary);
+      box-shadow: var(--panel-shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    .about-card h1 {
+      margin: 0 0 14px;
+      font-size: clamp(32px, 5vw, 54px);
+      background: linear-gradient(120deg, var(--accent-blue), var(--accent-cyan));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .about-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 24px;
+    }
+
+    .about-mini {
+      padding: 16px;
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      background: rgba(255,255,255,0.035);
+    }
+
+    .about-footer {
+      margin-top: 26px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border-color);
+      color: var(--text-muted);
+    }
+
+    .statusbar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: var(--status-height);
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      padding: 0 14px;
+      border-top: 1px solid var(--border-color);
+      background: var(--bg-tertiary);
+      color: var(--text-muted);
+      font-size: 12px;
+      backdrop-filter: blur(12px);
+    }
+
+    .statusbar span {
+      white-space: nowrap;
+    }
+
+    .toast-box {
+      position: fixed;
+      right: 18px;
+      bottom: 42px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .toast {
+      width: min(360px, calc(100vw - 34px));
+      padding: 12px 14px;
+      border: 1px solid var(--border-color);
+      border-left: 4px solid var(--accent-blue);
+      border-radius: 12px;
+      color: var(--text-primary);
+      background: var(--bg-tertiary);
+      box-shadow: var(--panel-shadow);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity var(--fast), transform var(--fast);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .toast.success { border-left-color: var(--accent-green); }
+    .toast.error { border-left-color: var(--accent-red); }
+    .toast.warn { border-left-color: var(--accent-orange); }
+
+    .modal-cover {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      display: none;
+      place-items: center;
+      padding: 20px;
+      background: rgba(0,0,0,0.58);
+      backdrop-filter: blur(8px);
+    }
+
+    .modal-cover.show {
+      display: grid;
+    }
+
+    .modal {
+      width: min(460px, 100%);
+      padding: 24px;
+      border: 1px solid var(--border-color);
+      border-radius: 18px;
+      background: var(--bg-secondary);
+      box-shadow: var(--panel-shadow);
+    }
+
+    .modal h2 {
+      margin: 0 0 8px;
+    }
+
+    .modal p {
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .loader {
+      display: inline-grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 3px solid rgba(59, 130, 246, 0.22);
+      border-top-color: var(--accent-blue);
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .confetti-dot {
+      position: fixed;
+      width: 9px;
+      height: 9px;
+      z-index: 140;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: confettiFly 900ms ease-out forwards;
+    }
+
+    @keyframes confettiFly {
+      from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      to {
+        opacity: 0;
+        transform: translateY(-90px) translateX(var(--fly-x)) scale(0.4);
+      }
+    }
+
+    @media print {
+      .topbar,
+      .file-info,
+      .toolbar,
+      .statusbar,
+      .toast-box {
+        display: none !important;
+      }
+      .app {
+        padding: 0;
+      }
+      .file-workspace {
+        border: 0;
+        box-shadow: none;
+      }
+      .viewer-panel {
+        overflow: visible;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .topbar {
+        grid-template-columns: 1fr auto;
+      }
+      .tabs {
+        display: none;
+      }
+      .about-grid {
+        grid-template-columns: 1fr;
+      }
+      .file-name {
+        max-width: 58vw;
+      }
+    }
+
+    @media (max-width: 640px) {
+      :root {
+        --top-height: 54px;
+      }
+      .topbar {
+        padding: 0 10px;
+        gap: 8px;
+      }
+      .tagline {
+        display: none;
+      }
+      .brand-name {
+        font-size: 17px;
+      }
+      .brand-logo {
+        width: 30px;
+        height: 30px;
+      }
+      .eyes-wrap {
+        width: 86px;
+        gap: 6px;
+      }
+      .eye-svg {
+        width: 38px;
+        height: 38px;
+      }
+      .theme-btn {
+        width: 34px;
+        height: 34px;
+      }
+      .viewer-screen {
+        padding: 10px;
+      }
+      .drop-zone {
+        min-height: 300px;
+        padding: 18px;
+      }
+      .recent-grid {
+        grid-template-columns: 1fr;
+      }
+      .file-info {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      .file-name {
+        max-width: 82vw;
+      }
+      .toolbar {
+        gap: 6px;
+      }
+      .soft-btn span,
+      .danger-btn span,
+      .primary-btn span {
+        display: none;
+      }
+      .code-box,
+      .json-tree {
+        --viewer-font: 12px;
+      }
+      .statusbar span:nth-child(n+3) {
+        display: none;
+      }
+      .custom-player,
+      .video-controls {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#3b82f6"></stop>
+            <stop offset="1" stop-color="#06b6d4"></stop>
+          </linearGradient>
+        </defs>
+        <path d="M10 12h28l16 16v24a6 6 0 0 1-6 6H10a6 6 0 0 1-6-6V18a6 6 0 0 1 6-6Z" fill="url(#logoGrad)" opacity="0.28"></path>
+        <path d="M38 12v15h16" fill="none" stroke="#7dd3fc" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+        <circle cx="28" cy="38" r="12" fill="none" stroke="#e2e8f0" stroke-width="4"></circle>
+        <circle cx="28" cy="38" r="4" fill="#06b6d4"></circle>
+      </svg>
+      <div>
+        <div class="brand-name">FileScope</div>
+        <span class="tagline">Universal local file viewer</span>
+      </div>
+    </div>
+
+    <nav class="tabs" id="tabs">
+      <span class="tab-slider"></span>
+      <button class="tab-btn active" id="viewerTab" type="button">Viewer</button>
+      <button class="tab-btn" id="aboutTab" type="button">About</button>
+    </nav>
+
+    <div class="top-actions">
+      <div class="eyes-wrap" id="eyesWrap" aria-label="FileScope eyes mascot">
+        <svg class="eye-svg first" data-eye="0" viewBox="0 0 52 52" aria-hidden="true">
+          <defs>
+            <filter id="spongeTextureA">
+              <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11"></feTurbulence>
+              <feColorMatrix type="matrix" values="0.9 0 0 0 0.08  0 0.82 0 0 0.04  0 0 0.45 0 0  0 0 0 0.14 0"></feColorMatrix>
+              <feBlend mode="multiply" in2="SourceGraphic"></feBlend>
+            </filter>
+            <radialGradient id="irisGradient" cx="35%" cy="30%" r="70%">
+              <stop offset="0" stop-color="#7fffff"></stop>
+              <stop offset="0.55" stop-color="#00c8c8"></stop>
+              <stop offset="1" stop-color="#075985"></stop>
+            </radialGradient>
+          </defs>
+          <circle class="eye-ring" cx="26" cy="26" r="25"></circle>
+          <circle class="eye-sclera" cx="26" cy="26" r="20.5"></circle>
+          <circle cx="26" cy="26" r="20.5" filter="url(#spongeTextureA)" opacity="0.36"></circle>
+          <g class="iris-group pupil-group" data-pupil="0">
+            <circle class="iris" cx="26" cy="26" r="10.8"></circle>
+            <circle class="pupil" cx="26" cy="26" r="4.9"></circle>
+            <ellipse class="pupil-glow" cx="29.4" cy="22.4" rx="2.1" ry="1.35"></ellipse>
+          </g>
+          <path class="eye-lid-line" d="M10 17 C18 10, 33 10, 42 17"></path>
+          <rect class="lid-cover" x="4" y="2" width="44" height="48" rx="22"></rect>
+        </svg>
+
+        <svg class="eye-svg second" data-eye="1" viewBox="0 0 52 52" aria-hidden="true">
+          <circle class="eye-ring" cx="26" cy="26" r="25"></circle>
+          <circle class="eye-sclera" cx="26" cy="26" r="20.5"></circle>
+          <circle cx="26" cy="26" r="20.5" filter="url(#spongeTextureA)" opacity="0.36"></circle>
+          <g class="iris-group pupil-group" data-pupil="1">
+            <circle class="iris" cx="26" cy="26" r="10.8"></circle>
+            <circle class="pupil" cx="26" cy="26" r="4.9"></circle>
+            <ellipse class="pupil-glow" cx="29.4" cy="22.4" rx="2.1" ry="1.35"></ellipse>
+          </g>
+          <path class="eye-lid-line" d="M10 17 C18 10, 33 10, 42 17"></path>
+          <rect class="lid-cover" x="4" y="2" width="44" height="48" rx="22"></rect>
+        </svg>
+      </div>
+
+      <button class="theme-btn" id="themeBtn" type="button" title="Toggle light mode">☀</button>
+    </div>
+  </header>
+
+  <main class="app">
+    <section class="screen viewer-screen active" id="viewerScreen">
+      <div class="empty-layout" id="emptyLayout">
+        <div class="empty-inner">
+          <div class="drop-zone" id="dropZone">
+            <div>
+              <svg class="upload-icon" viewBox="0 0 64 64" aria-hidden="true">
+                <path d="M14 50h36a8 8 0 0 0 2.5-15.6A18 18 0 0 0 17.9 29 10.5 10.5 0 0 0 14 50Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"></path>
+                <path d="M32 42V20m0 0-9 9m9-9 9 9" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+              <h1>Drop any file here</h1>
+              <p>Open code, text, JSON, Markdown, CSV, images, SVG, PDF, HTML, audio, video, and unknown binary files privately in your browser.</p>
+              <button class="primary-btn" id="browseBtn" type="button">Browse File</button>
+            </div>
+          </div>
+
+          <section class="recent" id="recentBox">
+            <div class="recent-top">
+              <h2>Recently Opened</h2>
+              <button class="tiny-btn" id="clearRecentBtn" type="button">Clear History</button>
+            </div>
+            <div class="recent-grid" id="recentGrid"></div>
+          </section>
+        </div>
+      </div>
+
+      <section class="file-workspace" id="fileWorkspace">
+        <div class="file-info">
+          <div class="file-left">
+            <div class="file-icon" id="fileIcon">◇</div>
+            <div>
+              <div class="file-name" id="fileName">No file</div>
+              <div class="file-meta" id="fileMeta">Choose a file to begin</div>
+            </div>
+            <span class="badge" id="fileBadge">FILE</span>
+          </div>
+          <button class="danger-btn" id="closeFileBtn" type="button">X <span>Close</span></button>
+        </div>
+
+        <div class="toolbar" id="toolbar">
+          <button class="soft-btn hidden" id="copyBtn" type="button">Copy</button>
+          <button class="soft-btn" id="downloadBtn" type="button">Download</button>
+          <button class="soft-btn hidden" id="wrapBtn" type="button">Wrap OFF</button>
+          <button class="soft-btn hidden" id="lineBtn" type="button">Lines ON</button>
+          <button class="soft-btn hidden" id="rawBtn" type="button">Raw</button>
+          <button class="soft-btn hidden" id="expandJsonBtn" type="button">Expand All</button>
+          <button class="soft-btn hidden" id="collapseJsonBtn" type="button">Collapse All</button>
+          <button class="soft-btn hidden" id="fullImageBtn" type="button">View Full Size</button>
+
+          <div class="tool-group" id="fontTools">
+            <button class="tiny-btn" id="fontDownBtn" type="button">A-</button>
+            <span class="font-badge" id="fontSizeBadge">14</span>
+            <button class="tiny-btn" id="fontUpBtn" type="button">A+</button>
+          </div>
+
+          <div class="search-wrap hidden" id="searchWrap">
+            <button class="tiny-btn" id="searchToggleBtn" type="button">Search</button>
+            <input class="search-input" id="searchInput" type="search" placeholder="Find text">
+            <button class="tiny-btn" id="prevMatchBtn" type="button">↑</button>
+            <button class="tiny-btn" id="nextMatchBtn" type="button">↓</button>
+            <button class="tiny-btn" id="clearSearchBtn" type="button">X</button>
+            <span class="match-badge" id="matchBadge">0/0</span>
+          </div>
+
+          <div class="tool-group hidden" id="pdfTools">
+            <button class="tiny-btn" id="pdfPrevBtn" type="button">Previous</button>
+            <input class="tiny-btn" id="pdfPageInput" type="number" min="1" value="1" style="width:78px">
+            <button class="tiny-btn" id="pdfJumpBtn" type="button">Jump</button>
+            <button class="tiny-btn" id="pdfNextBtn" type="button">Next</button>
+            <select class="tiny-btn" id="pdfZoomSelect">
+              <option value="0.5">50%</option>
+              <option value="0.75">75%</option>
+              <option value="1" selected>100%</option>
+              <option value="1.25">125%</option>
+              <option value="1.5">150%</option>
+              <option value="2">200%</option>
+            </select>
+          </div>
+
+          <span class="spacer"></span>
+          <button class="soft-btn" id="printBtn" type="button">Print</button>
+        </div>
+
+        <div class="viewer-panel" id="viewerPanel">
+          <div class="viewer-content" id="viewerContent"></div>
+        </div>
+      </section>
+    </section>
+
+    <section class="screen about-screen" id="aboutScreen">
+      <div class="about-card">
+        <h1>FileScope</h1>
+        <p>FileScope is a universal viewer for local files. It reads files inside your browser, renders useful previews, and avoids uploading your private files anywhere.</p>
+        <div class="about-grid">
+          <div class="about-mini">
+            <strong>Private</strong>
+            <p>No server is used. Files stay on your own device.</p>
+          </div>
+          <div class="about-mini">
+            <strong>Universal</strong>
+            <p>Text, code, JSON, Markdown, CSV, images, PDF, media, and binary files are handled.</p>
+          </div>
+          <div class="about-mini">
+            <strong>Simple</strong>
+            <p>Built with vanilla HTML, CSS, and JavaScript in one file.</p>
+          </div>
+        </div>
+        <div class="about-footer">FileScope • Built with vanilla JS • No files are uploaded anywhere • 100% private, runs locally in your browser</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar" id="statusbar">
+    <span id="statusType">No file loaded</span>
+    <span id="statusLines">Lines: 0</span>
+    <span id="statusChars">Chars: 0</span>
+    <span id="statusEncoding">Encoding: UTF-8</span>
+    <span id="statusZoom">Zoom: 100%</span>
+  </footer>
+
+  <input id="fileInput" type="file" hidden>
+  <div class="toast-box" id="toastBox"></div>
+
+  <div class="modal-cover" id="modalCover">
+    <div class="modal">
+      <h2 id="modalTitle">Large file</h2>
+      <p id="modalText">This file is large. Loading it may take time.</p>
+      <div class="modal-actions">
+        <button class="soft-btn" id="modalCancelBtn" type="button">Cancel</button>
+        <button class="primary-btn" id="modalOkBtn" type="button">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================
+    // 1. BASIC STATE VARIABLES
+    // =========================
+    // This object keeps track of the file and all small settings.
+    const app = {
+      file: null,
+      fileName: "",
+      ext: "",
+      kind: "",
+      text: "",
+      buffer: null,
+      dataUrl: "",
+      objectUrl: "",
+      fontSize: window.innerWidth < 640 ? 12 : 14,
+      wrap: false,
+      showLines: true,
+      rawMode: false,
+      searchText: "",
+      currentMatch: 0,
+      matchTotal: 0,
+      renderMatchCount: 0,
+      csvShowAll: false,
+      imageZoom: 1,
+      imageWidth: 0,
+      imageHeight: 0,
+      pdfZoom: 1,
+      pdfPageCount: 0,
+      pdfCurrentPage: 1,
+      pdfPassword: "",
+      firstLoaded: false,
+      recent: [],
+      theme: localStorage.getItem("theme") || "dark",
+      eyeTarget: null,
+      lastMouseX: 0,
+      lastMouseY: 0,
+      lastMouseTime: performance.now()
+    };
+
+    const plainExts = [".txt", ".log", ".ini", ".cfg", ".conf", ".env", ".toml", ".rtf"];
+    const imageExts = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".ico", ".tiff", ".avif"];
+    const audioExts = [".mp3", ".wav", ".ogg", ".flac", ".aac", ".m4a"];
+    const videoExts = [".mp4", ".webm", ".ogg", ".ogv", ".mov"];
+    const binaryExts = [".dll", ".zip", ".rar", ".7z", ".iso", ".exe", ".bin", ".dat"];
+    const specialExts = [".meta", ".material", ".manifest", ".unity", ".prefab", ".asset"];
+
+    const languageMap = {
+      ".js": "javascript",
+      ".ts": "javascript",
+      ".css": "css",
+      ".py": "python",
+      ".java": "java",
+      ".c": "cpp",
+      ".cpp": "cpp",
+      ".cs": "csharp",
+      ".php": "php",
+      ".rb": "ruby",
+      ".go": "go",
+      ".rs": "rust",
+      ".swift": "swift",
+      ".kt": "kotlin",
+      ".lua": "lua",
+      ".sql": "sql",
+      ".xml": "xml",
+      ".yaml": "yaml",
+      ".yml": "yaml",
+      ".sh": "bash",
+      ".bat": "dos",
+      ".ps1": "powershell"
+    };
+
+    const dom = {
+      fileInput: document.getElementById("fileInput"),
+      browseBtn: document.getElementById("browseBtn"),
+      dropZone: document.getElementById("dropZone"),
+      emptyLayout: document.getElementById("emptyLayout"),
+      fileWorkspace: document.getElementById("fileWorkspace"),
+      viewerContent: document.getElementById("viewerContent"),
+      viewerPanel: document.getElementById("viewerPanel"),
+      fileName: document.getElementById("fileName"),
+      fileMeta: document.getElementById("fileMeta"),
+      fileIcon: document.getElementById("fileIcon"),
+      fileBadge: document.getElementById("fileBadge"),
+      closeFileBtn: document.getElementById("closeFileBtn"),
+      copyBtn: document.getElementById("copyBtn"),
+      downloadBtn: document.getElementById("downloadBtn"),
+      wrapBtn: document.getElementById("wrapBtn"),
+      lineBtn: document.getElementById("lineBtn"),
+      rawBtn: document.getElementById("rawBtn"),
+      expandJsonBtn: document.getElementById("expandJsonBtn"),
+      collapseJsonBtn: document.getElementById("collapseJsonBtn"),
+      fullImageBtn: document.getElementById("fullImageBtn"),
+      fontDownBtn: document.getElementById("fontDownBtn"),
+      fontUpBtn: document.getElementById("fontUpBtn"),
+      fontSizeBadge: document.getElementById("fontSizeBadge"),
+      searchWrap: document.getElementById("searchWrap"),
+      searchToggleBtn: document.getElementById("searchToggleBtn"),
+      searchInput: document.getElementById("searchInput"),
+      prevMatchBtn: document.getElementById("prevMatchBtn"),
+      nextMatchBtn: document.getElementById("nextMatchBtn"),
+      clearSearchBtn: document.getElementById("clearSearchBtn"),
+      matchBadge: document.getElementById("matchBadge"),
+      pdfTools: document.getElementById("pdfTools"),
+      pdfPrevBtn: document.getElementById("pdfPrevBtn"),
+      pdfNextBtn: document.getElementById("pdfNextBtn"),
+      pdfJumpBtn: document.getElementById("pdfJumpBtn"),
+      pdfPageInput: document.getElementById("pdfPageInput"),
+      pdfZoomSelect: document.getElementById("pdfZoomSelect"),
+      printBtn: document.getElementById("printBtn"),
+      recentBox: document.getElementById("recentBox"),
+      recentGrid: document.getElementById("recentGrid"),
+      clearRecentBtn: document.getElementById("clearRecentBtn"),
+      viewerTab: document.getElementById("viewerTab"),
+      aboutTab: document.getElementById("aboutTab"),
+      tabs: document.getElementById("tabs"),
+      viewerScreen: document.getElementById("viewerScreen"),
+      aboutScreen: document.getElementById("aboutScreen"),
+      themeBtn: document.getElementById("themeBtn"),
+      highlightTheme: document.getElementById("highlightTheme"),
+      toastBox: document.getElementById("toastBox"),
+      modalCover: document.getElementById("modalCover"),
+      modalTitle: document.getElementById("modalTitle"),
+      modalText: document.getElementById("modalText"),
+      modalCancelBtn: document.getElementById("modalCancelBtn"),
+      modalOkBtn: document.getElementById("modalOkBtn"),
+      statusType: document.getElementById("statusType"),
+      statusLines: document.getElementById("statusLines"),
+      statusChars: document.getElementById("statusChars"),
+      statusEncoding: document.getElementById("statusEncoding"),
+      statusZoom: document.getElementById("statusZoom"),
+      eyesWrap: document.getElementById("eyesWrap")
+    };
+
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    // =========================
+    // 2. SMALL UTILITY FUNCTIONS
+    // =========================
+    // These helpers keep the rest of the code easier to read.
+    const escapeHtml = (value) => {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    };
+
+    const niceSize = (bytes) => {
+      if (!bytes) return "0 B";
+      const names = ["B", "KB", "MB", "GB"];
+      let size = bytes;
+      let index = 0;
+      while (size >= 1024 && index < names.length - 1) {
+        size = size / 1024;
+        index++;
+      }
+      return `${size.toFixed(size >= 10 || index === 0 ? 0 : 1)} ${names[index]}`;
+    };
+
+    const niceDate = (dateNumber) => {
+      return new Date(dateNumber).toLocaleString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    };
+
+    const getExt = (name) => {
+      const dot = name.lastIndexOf(".");
+      if (dot === -1) return "";
+      return name.slice(dot).toLowerCase();
+    };
+
+    const getBadgeName = (ext) => {
+      return ext ? ext.replace(".", "") : "file";
+    };
+
+    const getKind = (ext) => {
+      if (ext === ".json") return "json";
+      if (ext === ".md") return "markdown";
+      if (ext === ".csv" || ext === ".tsv") return "csv";
+      if (ext === ".svg") return "svg";
+      if (ext === ".pdf") return "pdf";
+      if (ext === ".html" || ext === ".htm") return "html";
+      if (imageExts.includes(ext)) return "image";
+      if (audioExts.includes(ext)) return "audio";
+      if (videoExts.includes(ext)) return "video";
+      if (specialExts.includes(ext)) return "special";
+      if (languageMap[ext]) return "code";
+      if (plainExts.includes(ext)) return "text";
+      if (binaryExts.includes(ext)) return "binary";
+      return "binary";
+    };
+
+    const canReadText = () => {
+      return ["text", "code", "json", "markdown", "csv", "svg", "html", "special"].includes(app.kind);
+    };
+
+    const canSearchText = () => {
+      return canReadText() && app.kind !== "csv" && !(app.kind === "json" && !app.rawMode);
+    };
+
+    const isRawToggleFile = () => {
+      return ["markdown", "svg", "html", "json"].includes(app.kind);
+    };
+
+    const showToast = (message, type = "success") => {
+      const toast = document.createElement("div");
+      toast.className = `toast ${type}`;
+      toast.textContent = message;
+      dom.toastBox.appendChild(toast);
+
+      setTimeout(() => toast.classList.add("show"), 20);
+      setTimeout(() => {
+        toast.classList.remove("show");
+        setTimeout(() => toast.remove(), 250);
+      }, 3200);
+    };
+
+    const readFileText = (file) => {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("FileReader failed"));
+        reader.readAsText(file);
+      });
+    };
+
+    const readFileDataUrl = (file) => {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("FileReader failed"));
+        reader.readAsDataURL(file);
+      });
+    };
+
+    const readFileBuffer = (file) => {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error("FileReader failed"));
+        reader.readAsArrayBuffer(file);
+      });
+    };
+
+    const waitForIdle = (fn) => {
+      if ("requestIdleCallback" in window) {
+        requestIdleCallback(fn, { timeout: 80 });
+      } else {
+        setTimeout(fn, 16);
+      }
+    };
+
+    const countMatches = (text, word) => {
+      if (!word) return 0;
+      let count = 0;
+      let place = 0;
+      const lowerText = text.toLowerCase();
+      const lowerWord = word.toLowerCase();
+      while (true) {
+        const found = lowerText.indexOf(lowerWord, place);
+        if (found === -1) break;
+        count++;
+        place = found + lowerWord.length;
+      }
+      return count;
+    };
+
+    const isProbablyBinary = (text) => {
+      if (!text) return false;
+      const sample = text.slice(0, 900);
+      let bad = 0;
+      for (const letter of sample) {
+        const code = letter.charCodeAt(0);
+        if (code === 0 || (code < 7 && code !== 9 && code !== 10 && code !== 13)) bad++;
+      }
+      return bad > 5;
+    };
+
+    const showChoice = (title, text, okText = "Continue") => {
+      dom.modalTitle.textContent = title;
+      dom.modalText.textContent = text;
+      dom.modalOkBtn.textContent = okText;
+      dom.modalCover.classList.add("show");
+
+      return new Promise((resolve) => {
+        const clean = () => {
+          dom.modalCover.classList.remove("show");
+          dom.modalOkBtn.onclick = null;
+          dom.modalCancelBtn.onclick = null;
+        };
+        dom.modalOkBtn.onclick = () => {
+          clean();
+          resolve(true);
+        };
+        dom.modalCancelBtn.onclick = () => {
+          clean();
+          resolve(false);
+        };
+      });
+    };
+
+    // =========================
+    // 3. FILE LOADING
+    // =========================
+    // This is the main file opening function used by browse and drag/drop.
+    const openFile = async (file, allowedLarge = false) => {
+      if (!file) return;
+
+      if (file.size > 50 * 1024 * 1024 && !allowedLarge) {
+        const yes = await showChoice("Large file warning", `${file.name} is ${niceSize(file.size)}. It may take a while to open.`, "Open File");
+        if (!yes) return;
+      }
+
+      if (app.objectUrl) URL.revokeObjectURL(app.objectUrl);
+
+      app.file = file;
+      app.fileName = file.name;
+      app.ext = getExt(file.name);
+      app.kind = getKind(app.ext);
+      app.text = "";
+      app.buffer = null;
+      app.dataUrl = "";
+      app.objectUrl = URL.createObjectURL(file);
+      app.rawMode = false;
+      app.csvShowAll = false;
+      app.imageZoom = 1;
+      app.pdfZoom = 1;
+      app.pdfPageCount = 0;
+      app.pdfCurrentPage = 1;
+      app.searchText = "";
+      app.currentMatch = 0;
+      app.matchTotal = 0;
+      dom.searchInput.value = "";
+
+      showLoadingMessage(`Opening ${file.name}...`);
+
+      try {
+        if (app.kind === "binary") {
+          // Binary files are not read as text because the preview would be broken.
+        } else if (["image", "audio", "video"].includes(app.kind)) {
+          app.dataUrl = await readFileDataUrl(file);
+        } else if (app.kind === "pdf") {
+          app.buffer = await readFileBuffer(file);
+        } else {
+          app.text = await readFileText(file);
+          if (app.kind === "special") {
+            if (isProbablyBinary(app.text)) {
+              app.kind = "binary";
+              app.text = "";
+            } else {
+              app.rawMode = true;
+            }
+          }
+        }
+
+        saveRecentFile(file);
+        showFileUi();
+        await renderFile();
+        happyEyes();
+        makeConfetti();
+
+        if (!app.firstLoaded) {
+          app.firstLoaded = true;
+        }
+
+        if (app.kind === "video" && file.size > 200 * 1024 * 1024) {
+          showToast("Large video file — loading may be slow.", "warn");
+        } else {
+          showToast("File loaded successfully.");
+        }
+      } catch (err) {
+        showErrorCard("FileReader error", `${err.name || "Error"}: ${err.message || "Try opening a different file."}`);
+      }
+    };
+
+    const showLoadingMessage = (message) => {
+      dom.emptyLayout.style.display = "none";
+      dom.fileWorkspace.classList.add("show");
+      dom.viewerContent.innerHTML = `
+        <div class="binary-card">
+          <div class="loader"></div>
+          <h2>${escapeHtml(message)}</h2>
+          <p>Please wait while FileScope prepares the preview.</p>
+        </div>
+      `;
+    };
+
+    const showFileUi = () => {
+      dom.emptyLayout.style.display = "none";
+      dom.fileWorkspace.classList.add("show");
+      dom.fileName.textContent = app.fileName;
+      dom.fileMeta.textContent = `${niceSize(app.file.size)} • ${niceDate(app.file.lastModified)}`;
+      dom.fileIcon.textContent = getIconForKind(app.kind);
+
+      const name = getBadgeName(app.ext);
+      dom.fileBadge.textContent = app.ext || "FILE";
+      dom.fileBadge.className = `badge badge-${name} badge-${app.kind}`;
+
+      updateToolbar();
+      updateStatus();
+    };
+
+    const resetApp = () => {
+      if (app.objectUrl) URL.revokeObjectURL(app.objectUrl);
+      app.file = null;
+      app.fileName = "";
+      app.ext = "";
+      app.kind = "";
+      app.text = "";
+      app.buffer = null;
+      app.dataUrl = "";
+      app.objectUrl = "";
+      app.searchText = "";
+      app.currentMatch = 0;
+      app.matchTotal = 0;
+      app.viewerReady = false;
+      dom.fileWorkspace.classList.remove("show");
+      dom.emptyLayout.style.display = "grid";
+      dom.viewerContent.innerHTML = "";
+      dom.fileInput.value = "";
+      updateStatus();
+      showRecentFiles();
+    };
+
+    const getIconForKind = (kind) => {
+      const icons = {
+        text: "TXT",
+        code: "</>",
+        json: "{}",
+        markdown: "MD",
+        csv: "CSV",
+        image: "IMG",
+        svg: "SVG",
+        pdf: "PDF",
+        html: "WEB",
+        binary: "BIN",
+        special: "YML",
+        audio: "AUD",
+        video: "VID"
+      };
+      return icons[kind] || "FILE";
+    };
+
+    // =========================
+    // 4. RENDER DISPATCHER
+    // =========================
+    // It checks the file kind and sends it to the right viewer.
+    const renderFile = async () => {
+      if (!app.file) {
+        resetApp();
+        return;
+      }
+
+      dom.viewerContent.style.setProperty("--viewer-font", `${app.fontSize}px`);
+      dom.viewerContent.style.setProperty("--image-zoom", app.imageZoom);
+      dom.viewerContent.classList.toggle("wrap-lines", app.wrap);
+      dom.viewerContent.classList.toggle("hide-lines", !app.showLines);
+
+      updateToolbar();
+      updateStatus();
+
+      if (app.kind === "text") renderTextFile();
+      if (app.kind === "code") renderCodeFile();
+      if (app.kind === "json") renderJsonFile();
+      if (app.kind === "markdown") renderMarkdownFile();
+      if (app.kind === "csv") renderCsvFile();
+      if (app.kind === "image") renderImageFile();
+      if (app.kind === "svg") renderSvgFile();
+      if (app.kind === "pdf") await renderPdfFile();
+      if (app.kind === "html") renderHtmlFile();
+      if (app.kind === "binary") renderBinaryFile();
+      if (app.kind === "special") renderCodeViewer(app.text, "yaml");
+      if (app.kind === "audio") renderAudioFile();
+      if (app.kind === "video") renderVideoFile();
+    };
+
+    // =========================
+    // 5. TEXT AND CODE VIEWERS
+    // =========================
+    // These functions build VS Code style lines with optional line numbers.
+    const renderTextFile = () => {
+      renderCodeViewer(app.text, "");
+    };
+
+    const renderCodeFile = () => {
+      const language = languageMap[app.ext] || "";
+      renderCodeViewer(app.text, language);
+    };
+
+    const renderCodeViewer = (text, language) => {
+      app.matchTotal = countMatches(text, app.searchText);
+      if (app.currentMatch >= app.matchTotal) app.currentMatch = Math.max(0, app.matchTotal - 1);
+
+      const lines = text.split(/\r?\n/);
+      const box = document.createElement("pre");
+      box.className = "code-box";
+      dom.viewerContent.innerHTML = "";
+      dom.viewerContent.appendChild(box);
+
+      app.renderMatchCount = 0;
+      const bigFile = text.length > 500000;
+      const batchSize = bigFile ? 200 : lines.length;
+      let place = 0;
+
+      const addBatch = () => {
+        const frag = document.createDocumentFragment();
+        const end = Math.min(lines.length, place + batchSize);
+
+        for (let i = place; i < end; i++) {
+          const row = document.createElement("div");
+          row.className = "code-line";
+
+          const num = document.createElement("span");
+          num.className = "line-number";
+          num.textContent = i + 1;
+
+          const code = document.createElement("code");
+          code.className = "line-text";
+          code.innerHTML = makeLineHtml(lines[i], language);
+
+          row.appendChild(num);
+          row.appendChild(code);
+          frag.appendChild(row);
+        }
+
+        box.appendChild(frag);
+        place = end;
+
+        if (place < lines.length) {
+          waitForIdle(addBatch);
+        } else {
+          updateSearchBadge();
+          scrollToCurrentMatch();
+        }
+      };
+
+      addBatch();
+    };
+
+    const makeLineHtml = (line, language) => {
+      if (app.searchText) {
+        return highlightSearch(escapeHtml(line));
+      }
+
+      if (language && window.hljs) {
+        try {
+          return hljs.highlight(line || " ", { language, ignoreIllegals: true }).value;
+        } catch (err) {
+          return escapeHtml(line);
+        }
+      }
+
+      return escapeHtml(line);
+    };
+
+    const highlightSearch = (safeLine) => {
+      if (!app.searchText) return safeLine;
+      const word = escapeHtml(app.searchText);
+      const lowerLine = safeLine.toLowerCase();
+      const lowerWord = word.toLowerCase();
+      let result = "";
+      let place = 0;
+
+      while (true) {
+        const found = lowerLine.indexOf(lowerWord, place);
+        if (found === -1) {
+          result += safeLine.slice(place);
+          break;
+        }
+
+        const before = safeLine.slice(place, found);
+        const real = safeLine.slice(found, found + word.length);
+        const isCurrent = app.renderMatchCount === app.currentMatch;
+        result += `${before}<mark class="search-mark ${isCurrent ? "search-current" : ""}">${real}</mark>`;
+        app.renderMatchCount++;
+        place = found + word.length;
+      }
+
+      return result;
+    };
+
+    // =========================
+    // 6. JSON VIEWER
+    // =========================
+    // JSON has a tree mode and a raw code mode.
+    const renderJsonFile = () => {
+      if (app.rawMode) {
+        try {
+          const pretty = JSON.stringify(JSON.parse(app.text), null, 2);
+          renderCodeViewer(pretty, "json");
+        } catch (err) {
+          renderCodeViewer(app.text, "json");
+        }
+        return;
+      }
+
+      try {
+        const data = JSON.parse(app.text);
+        dom.viewerContent.innerHTML = `<div class="json-tree" id="jsonTree"></div>`;
+        const tree = document.getElementById("jsonTree");
+        tree.appendChild(makeJsonNode(data, "", 0));
+        updateSearchBadge();
+      } catch (err) {
+        showJsonError(err);
+      }
+    };
+
+    const makeJsonNode = (value, key, level) => {
+      const wrap = document.createElement("div");
+      wrap.style.setProperty("--level", level);
+
+      const line = document.createElement("div");
+      line.className = "json-line";
+      line.style.setProperty("--level", level);
+
+      const keyHtml = key === "" ? "" : `<span class="json-key">"${escapeHtml(key)}"</span>: `;
+
+      if (value && typeof value === "object") {
+        const isArray = Array.isArray(value);
+        const entries = Object.entries(value);
+        line.innerHTML = `<span class="json-toggle">▼</span>${keyHtml}${isArray ? "[" : "{"} <span class="json-null">${entries.length} items</span>`;
+        const childBox = document.createElement("div");
+        childBox.className = "json-child";
+
+        entries.forEach(([childKey, childValue]) => {
+          childBox.appendChild(makeJsonNode(childValue, childKey, level + 1));
+        });
+
+        const end = document.createElement("div");
+        end.className = "json-line";
+        end.style.setProperty("--level", level);
+        end.textContent = isArray ? "]" : "}";
+
+        line.querySelector(".json-toggle").addEventListener("click", () => {
+          const closed = childBox.classList.toggle("collapsed");
+          line.querySelector(".json-toggle").textContent = closed ? "▶" : "▼";
+        });
+
+        wrap.appendChild(line);
+        wrap.appendChild(childBox);
+        wrap.appendChild(end);
+        return wrap;
+      }
+
+      line.innerHTML = `${keyHtml}${jsonValueHtml(value)}`;
+      wrap.appendChild(line);
+      return wrap;
+    };
+
+    const jsonValueHtml = (value) => {
+      if (typeof value === "string") return `<span class="json-string">"${escapeHtml(value)}"</span>`;
+      if (typeof value === "number") return `<span class="json-number">${value}</span>`;
+      if (typeof value === "boolean") return `<span class="json-bool">${value}</span>`;
+      if (value === null) return `<span class="json-null">null</span>`;
+      return escapeHtml(String(value));
+    };
+
+    const showJsonError = (err) => {
+      const message = err.message || "Invalid JSON";
+      const found = message.match(/position\s+(\d+)/i);
+      let extra = "";
+      if (found) {
+        const pos = Number(found[1]);
+        const before = app.text.slice(0, pos);
+        const line = before.split(/\r?\n/).length;
+        const char = before.length - before.lastIndexOf("\n");
+        extra = `<p>Problem near line ${line}, character ${char}.</p>`;
+      }
+
+      dom.viewerContent.innerHTML = `
+        <div class="error-card">
+          <div class="warn-dot">!</div>
+          <h2>JSON parse error</h2>
+          <p>${escapeHtml(message)}</p>
+          ${extra}
+        </div>
+      `;
+    };
+
+    // =========================
+    // 7. MARKDOWN VIEWER
+    // =========================
+    // This is a small markdown parser made for common README files.
+    const renderMarkdownFile = () => {
+      if (app.rawMode) {
+        renderCodeViewer(app.text, "markdown");
+        return;
+      }
+
+      dom.viewerContent.innerHTML = `<article class="markdown-view">${parseMarkdown(app.text)}</article>`;
+    };
+
+    const parseMarkdown = (text) => {
+      const lines = text.split(/\r?\n/);
+      let html = "";
+      let inCode = false;
+      let codeLang = "";
+      let codeLines = [];
+      let inUl = false;
+      let inOl = false;
+
+      const closeLists = () => {
+        if (inUl) {
+          html += "</ul>";
+          inUl = false;
+        }
+        if (inOl) {
+          html += "</ol>";
+          inOl = false;
+        }
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+
+        if (line.startsWith("```")) {
+          if (!inCode) {
+            closeLists();
+            inCode = true;
+            codeLang = line.replace("```", "").trim();
+            codeLines = [];
+          } else {
+            const raw = escapeHtml(codeLines.join("\n"));
+            html += `<pre><code class="language-${escapeHtml(codeLang)}">${raw}</code></pre>`;
+            inCode = false;
+          }
+          continue;
+        }
+
+        if (inCode) {
+          codeLines.push(line);
+          continue;
+        }
+
+        if (!line.trim()) {
+          closeLists();
+          continue;
+        }
+
+        if (/^\|(.+)\|$/.test(line) && lines[i + 1] && /^\|[\s:-]+\|/.test(lines[i + 1])) {
+          closeLists();
+          const headers = splitTableLine(line);
+          i++;
+          const rows = [];
+          while (lines[i + 1] && /^\|(.+)\|$/.test(lines[i + 1])) {
+            i++;
+            rows.push(splitTableLine(lines[i]));
+          }
+          html += "<table><thead><tr>";
+          headers.forEach(item => html += `<th>${inlineMarkdown(item)}</th>`);
+          html += "</tr></thead><tbody>";
+          rows.forEach(row => {
+            html += "<tr>";
+            row.forEach(item => html += `<td>${inlineMarkdown(item)}</td>`);
+            html += "</tr>";
+          });
+          html += "</tbody></table>";
+          continue;
+        }
+
+        if (/^#{1,6}\s/.test(line)) {
+          closeLists();
+          const count = line.match(/^#+/)[0].length;
+          const body = line.slice(count).trim();
+          html += `<h${count}>${inlineMarkdown(body)}</h${count}>`;
+          continue;
+        }
+
+        if (/^---+$/.test(line.trim())) {
+          closeLists();
+          html += "<hr>";
+          continue;
+        }
+
+        if (line.startsWith("> ")) {
+          closeLists();
+          html += `<blockquote>${inlineMarkdown(line.slice(2))}</blockquote>`;
+          continue;
+        }
+
+        if (/^\s*[-*]\s+/.test(line)) {
+          if (!inUl) {
+            closeLists();
+            inUl = true;
+            html += "<ul>";
+          }
+          html += `<li>${inlineMarkdown(line.replace(/^\s*[-*]\s+/, ""))}</li>`;
+          continue;
+        }
+
+        if (/^\s*\d+\.\s+/.test(line)) {
+          if (!inOl) {
+            closeLists();
+            inOl = true;
+            html += "<ol>";
+          }
+          html += `<li>${inlineMarkdown(line.replace(/^\s*\d+\.\s+/, ""))}</li>`;
+          continue;
+        }
+
+        closeLists();
+        html += `<p>${inlineMarkdown(line)}</p>`;
+      }
+
+      closeLists();
+      return html;
+    };
+
+    const splitTableLine = (line) => {
+      return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(x => x.trim());
+    };
+
+    const inlineMarkdown = (text) => {
+      let safe = escapeHtml(text);
+      safe = safe.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img alt="$1" src="$2">');
+      safe = safe.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+      safe = safe.replace(/`([^`]+)`/g, "<code>$1</code>");
+      safe = safe.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      safe = safe.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      return safe;
+    };
+
+    // =========================
+    // 8. CSV AND TSV VIEWER
+    // =========================
+    // This parser handles quoted cells so commas inside quotes still work.
+    const renderCsvFile = () => {
+      const divider = app.ext === ".tsv" ? "\t" : ",";
+      const rows = parseSeparatedRows(app.text, divider);
+      const shownRows = app.csvShowAll ? rows : rows.slice(0, 1001);
+      const headers = shownRows[0] || [];
+      const bodyRows = shownRows.slice(1);
+      const allColumns = Math.max(...shownRows.map(row => row.length), 0);
+
+      let html = `<div class="table-wrap">`;
+      if (rows.length > 1000 && !app.csvShowAll) {
+        html += `
+          <div class="warning-banner">
+            <span>This file has ${rows.length} rows. Showing first 1000 rows for speed.</span>
+            <button class="tiny-btn" id="loadAllCsvBtn" type="button">Load all anyway</button>
+          </div>
+        `;
+      }
+
+      html += `<table class="data-table"><thead><tr><th class="row-head">#</th>`;
+      for (let c = 0; c < allColumns; c++) {
+        html += `<th>${columnName(c)}<br><small>${escapeHtml(headers[c] || "")}</small></th>`;
+      }
+      html += `</tr></thead><tbody>`;
+
+      bodyRows.forEach((row, index) => {
+        html += `<tr><th class="row-head">${index + 1}</th>`;
+        for (let c = 0; c < allColumns; c++) {
+          html += `<td>${escapeHtml(row[c] || "")}</td>`;
+        }
+        html += `</tr>`;
+      });
+
+      html += `</tbody></table></div>`;
+      dom.viewerContent.innerHTML = html;
+
+      const loadBtn = document.getElementById("loadAllCsvBtn");
+      if (loadBtn) {
+        loadBtn.addEventListener("click", () => {
+          app.csvShowAll = true;
+          renderFile();
+        });
+      }
+    };
+
+    const parseSeparatedRows = (text, divider) => {
+      const rows = [];
+      let row = [];
+      let cell = "";
+      let insideQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (ch === '"' && insideQuotes && next === '"') {
+          cell += '"';
+          i++;
+        } else if (ch === '"') {
+          insideQuotes = !insideQuotes;
+        } else if (ch === divider && !insideQuotes) {
+          row.push(cell);
+          cell = "";
+        } else if ((ch === "\n" || ch === "\r") && !insideQuotes) {
+          if (ch === "\r" && next === "\n") i++;
+          row.push(cell);
+          rows.push(row);
+          row = [];
+          cell = "";
+        } else {
+          cell += ch;
+        }
+      }
+
+      row.push(cell);
+      rows.push(row);
+      return rows;
+    };
+
+    const columnName = (num) => {
+      let name = "";
+      let n = num + 1;
+      while (n > 0) {
+        const rem = (n - 1) % 26;
+        name = String.fromCharCode(65 + rem) + name;
+        n = Math.floor((n - 1) / 26);
+      }
+      return name;
+    };
+
+    // =========================
+    // 9. IMAGE, SVG, HTML, PDF
+    // =========================
+    // These are the visual file renderers.
+    const renderImageFile = () => {
+      dom.viewerContent.innerHTML = `
+        <div class="image-stage">
+          <div class="image-frame">
+            <img id="mainImage" src="${app.dataUrl}" alt="${escapeHtml(app.fileName)}">
+          </div>
+        </div>
+      `;
+
+      const img = document.getElementById("mainImage");
+      img.onload = () => {
+        app.imageWidth = img.naturalWidth;
+        app.imageHeight = img.naturalHeight;
+        updateStatus();
+      };
+    };
+
+    const renderSvgFile = () => {
+      if (app.rawMode) {
+        renderCodeViewer(app.text, "xml");
+        return;
+      }
+      dom.viewerContent.innerHTML = `
+        <div class="svg-stage">
+          <div class="svg-preview">${app.text}</div>
+        </div>
+      `;
+    };
+
+    const renderHtmlFile = () => {
+      if (app.rawMode) {
+        renderCodeViewer(app.text, "html");
+        return;
+      }
+      dom.viewerContent.innerHTML = `
+        <div class="html-stage">
+          <div class="warning-banner html-warning">
+            <span>Warning: Rendered in sandboxed iframe. External resources may not load.</span>
+          </div>
+          <iframe class="html-frame" sandbox="allow-scripts allow-same-origin"></iframe>
+        </div>
+      `;
+      dom.viewerContent.querySelector("iframe").srcdoc = app.text;
+    };
+
+    const renderPdfFile = async () => {
+      if (!window.pdfjsLib) {
+        showErrorCard("PDF.js is not loaded", "Please connect to the internet once so the PDF library can load from the CDN.");
+        return;
+      }
+
+      try {
+        dom.viewerContent.innerHTML = `
+          <div class="pdf-stage">
+            <div class="binary-card">
+              <div class="loader"></div>
+              <h2 id="pdfProgress">Rendering PDF...</h2>
+            </div>
+          </div>
+        `;
+
+        const loadingTask = pdfjsLib.getDocument({
+          data: app.buffer.slice(0),
+          password: app.pdfPassword || undefined
+        });
+        const pdf = await loadingTask.promise;
+        app.pdfPageCount = pdf.numPages;
+
+        const stage = document.createElement("div");
+        stage.className = "pdf-stage";
+        dom.viewerContent.innerHTML = "";
+        dom.viewerContent.appendChild(stage);
+
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+          const progress = document.createElement("div");
+          progress.className = "pdf-tools-line";
+          progress.innerHTML = `<span class="loader"></span><span>Rendering page ${pageNum} of ${pdf.numPages}...</span>`;
+          stage.appendChild(progress);
+
+          const page = await pdf.getPage(pageNum);
+          const viewport = page.getViewport({ scale: app.pdfZoom });
+          const canvas = document.createElement("canvas");
+          canvas.className = "pdf-page";
+          canvas.id = `pdf-page-${pageNum}`;
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          canvas.dataset.page = pageNum;
+
+          stage.removeChild(progress);
+          stage.appendChild(canvas);
+
+          const context = canvas.getContext("2d");
+          await page.render({ canvasContext: context, viewport }).promise;
+        }
+
+        updateStatus();
+        updateToolbar();
+      } catch (err) {
+        if (err.name === "PasswordException" || err.code === 1 || err.code === 2) {
+          showPdfPassword();
+        } else {
+          showErrorCard("PDF render failure", `${err.name || "Error"}: ${err.message || "Could not render this PDF."}`);
+        }
+      }
+    };
+
+    const showPdfPassword = () => {
+      dom.viewerContent.innerHTML = `
+        <div class="error-card">
+          <h2>Password protected PDF</h2>
+          <p>Enter the password and try again.</p>
+          <input class="tiny-btn" id="pdfPasswordInput" type="password" placeholder="PDF password" style="width:min(300px,100%); margin:12px auto; display:block;">
+          <button class="primary-btn" id="pdfPasswordBtn" type="button">Open PDF</button>
+        </div>
+      `;
+      document.getElementById("pdfPasswordBtn").addEventListener("click", () => {
+        app.pdfPassword = document.getElementById("pdfPasswordInput").value;
+        renderPdfFile();
+      });
+    };
+
+    // =========================
+    // 10. BINARY AND MEDIA VIEWERS
+    // =========================
+    // These show files that cannot be rendered like text.
+    const renderBinaryFile = () => {
+      dom.viewerContent.innerHTML = `
+        <div class="binary-card">
+          <div class="warn-dot">!</div>
+          <h2>Binary File Detected</h2>
+          <p><strong>${escapeHtml(app.fileName)}</strong> <span class="badge badge-bin">${escapeHtml(app.ext || "unknown")}</span></p>
+          <p>${niceSize(app.file.size)} • ${niceDate(app.file.lastModified)}</p>
+          <p>This file type cannot be displayed as text or media.</p>
+          <button class="primary-btn" id="binaryDownloadBtn" type="button">Download File</button>
+        </div>
+      `;
+      document.getElementById("binaryDownloadBtn").addEventListener("click", downloadFile);
+    };
+
+    const renderAudioFile = () => {
+      dom.viewerContent.innerHTML = `
+        <div class="media-stage">
+          <div class="audio-card">
+            <div class="audio-icon">♪</div>
+            <h2>Now Playing</h2>
+            <p>${escapeHtml(app.fileName)}</p>
+            <audio id="audioEl" src="${app.dataUrl}"></audio>
+            <div class="custom-player">
+              <button class="primary-btn" id="audioPlayBtn" type="button">Play</button>
+              <input class="range" id="audioSeek" type="range" min="0" value="0" step="0.01">
+              <span id="audioTime">0:00</span>
+              <input class="range" id="audioVol" type="range" min="0" max="1" step="0.01" value="1" style="grid-column: 1 / -1;">
+            </div>
+          </div>
+        </div>
+      `;
+      setupMediaControls("audio");
+    };
+
+    const renderVideoFile = () => {
+      dom.viewerContent.innerHTML = `
+        <div class="media-stage">
+          ${app.file.size > 200 * 1024 * 1024 ? '<div class="warning-banner"><span>Large file — loading may be slow.</span></div>' : ""}
+          <div class="video-card">
+            <div class="video-box" id="videoBox">
+              <video id="videoEl" src="${app.dataUrl}"></video>
+              <div class="video-controls">
+                <button class="primary-btn" id="videoPlayBtn" type="button">Play</button>
+                <input class="range" id="videoSeek" type="range" min="0" value="0" step="0.01">
+                <span id="videoTime">0:00</span>
+                <button class="tiny-btn" id="videoFullBtn" type="button">Full</button>
+              </div>
+            </div>
+            <input class="range" id="videoVol" type="range" min="0" max="1" step="0.01" value="1" style="margin-top:14px;">
+          </div>
+        </div>
+      `;
+      setupMediaControls("video");
+    };
+
+    const setupMediaControls = (type) => {
+      const el = document.getElementById(`${type}El`);
+      const play = document.getElementById(`${type}PlayBtn`);
+      const seek = document.getElementById(`${type}Seek`);
+      const time = document.getElementById(`${type}Time`);
+      const volume = document.getElementById(`${type}Vol`);
+
+      const fixTime = (seconds) => {
+        if (!Number.isFinite(seconds)) return "0:00";
+        const mins = Math.floor(seconds / 60);
+        const secs = Math.floor(seconds % 60).toString().padStart(2, "0");
+        return `${mins}:${secs}`;
+      };
+
+      play.addEventListener("click", () => {
+        if (el.paused) {
+          el.play();
+          play.textContent = "Pause";
+        } else {
+          el.pause();
+          play.textContent = "Play";
+        }
+      });
+
+      el.addEventListener("loadedmetadata", () => {
+        seek.max = el.duration || 0;
+        time.textContent = `0:00 / ${fixTime(el.duration)}`;
+      });
+
+      el.addEventListener("timeupdate", () => {
+        seek.value = el.currentTime || 0;
+        time.textContent = `${fixTime(el.currentTime)} / ${fixTime(el.duration)}`;
+      });
+
+      seek.addEventListener("input", () => {
+        el.currentTime = Number(seek.value);
+      });
+
+      volume.addEventListener("input", () => {
+        el.volume = Number(volume.value);
+      });
+
+      if (type === "video") {
+        document.getElementById("videoFullBtn").addEventListener("click", () => {
+          document.getElementById("videoBox").requestFullscreen?.();
+        });
+      }
+    };
+
+    // =========================
+    // 11. TOOLBAR ACTIONS
+    // =========================
+    // The toolbar changes depending on the file type.
+    const updateToolbar = () => {
+      const hasFile = Boolean(app.file);
+      const textVisible = hasFile && canReadText();
+      const searchVisible = hasFile && canSearchText();
+
+      dom.copyBtn.classList.toggle("hidden", !textVisible);
+      dom.wrapBtn.classList.toggle("hidden", !textVisible);
+      dom.lineBtn.classList.toggle("hidden", !textVisible);
+      dom.searchWrap.classList.toggle("hidden", !searchVisible);
+      dom.rawBtn.classList.toggle("hidden", !isRawToggleFile());
+      dom.fullImageBtn.classList.toggle("hidden", !["image", "svg"].includes(app.kind));
+      dom.pdfTools.classList.toggle("hidden", app.kind !== "pdf");
+      dom.expandJsonBtn.classList.toggle("hidden", app.kind !== "json" || app.rawMode);
+      dom.collapseJsonBtn.classList.toggle("hidden", app.kind !== "json" || app.rawMode);
+
+      dom.wrapBtn.textContent = app.wrap ? "Wrap ON" : "Wrap OFF";
+      dom.lineBtn.textContent = app.showLines ? "Lines ON" : "Lines OFF";
+      dom.rawBtn.textContent = app.rawMode ? "Rendered" : "Raw";
+      dom.fontSizeBadge.textContent = app.fontSize;
+      updateSearchBadge();
+    };
+
+    const copyText = async () => {
+      try {
+        await navigator.clipboard.writeText(app.text);
+        dom.copyBtn.textContent = "✓ Copied!";
+        showToast("Copied text.");
+        setTimeout(() => dom.copyBtn.textContent = "Copy", 2000);
+      } catch (err) {
+        showToast("Copy failed — try manually selecting text.", "error");
+      }
+    };
+
+    const downloadFile = () => {
+      if (!app.file) return;
+      const a = document.createElement("a");
+      a.href = app.objectUrl || app.dataUrl;
+      a.download = app.fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast("Download started.");
+    };
+
+    const changeFont = (amount) => {
+      app.fontSize = Math.max(10, Math.min(24, app.fontSize + amount));
+      renderFile();
+    };
+
+    const updateSearchBadge = () => {
+      const current = app.matchTotal ? app.currentMatch + 1 : 0;
+      dom.matchBadge.textContent = `${current}/${app.matchTotal}`;
+    };
+
+    const jumpSearch = (amount) => {
+      if (!app.matchTotal) return;
+      app.currentMatch += amount;
+      if (app.currentMatch < 0) app.currentMatch = app.matchTotal - 1;
+      if (app.currentMatch >= app.matchTotal) app.currentMatch = 0;
+      renderFile();
+    };
+
+    const scrollToCurrentMatch = () => {
+      const current = dom.viewerContent.querySelector(".search-current");
+      if (current) {
+        current.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+    };
+
+    const showErrorCard = (title, text) => {
+      dom.viewerContent.innerHTML = `
+        <div class="error-card">
+          <div class="warn-dot">!</div>
+          <h2>${escapeHtml(title)}</h2>
+          <p>${escapeHtml(text)}</p>
+          ${app.file ? '<button class="primary-btn" id="errorDownloadBtn" type="button">Download File</button>' : ""}
+        </div>
+      `;
+      const btn = document.getElementById("errorDownloadBtn");
+      if (btn) btn.addEventListener("click", downloadFile);
+      showToast(title, "error");
+    };
+
+    // =========================
+    // 12. STATUS AND RECENT FILES
+    // =========================
+    // Recent files store only names and details, never actual file content.
+    const updateStatus = () => {
+      if (!app.file) {
+        dom.statusType.textContent = "No file loaded";
+        dom.statusLines.textContent = "Lines: 0";
+        dom.statusChars.textContent = "Chars: 0";
+        dom.statusEncoding.textContent = "Encoding: UTF-8";
+        dom.statusZoom.textContent = "Zoom: 100%";
+        return;
+      }
+
+      const lines = app.text ? app.text.split(/\r?\n/).length : 0;
+      const chars = app.text ? app.text.length : 0;
+      let zoom = "100%";
+
+      if (app.kind === "image") zoom = `${Math.round(app.imageZoom * 100)}%`;
+      if (app.kind === "pdf") zoom = `${Math.round(app.pdfZoom * 100)}%`;
+
+      if (app.kind === "image" && app.imageWidth) {
+        dom.statusLines.textContent = `Size: ${app.imageWidth} x ${app.imageHeight}`;
+      } else if (app.kind === "pdf") {
+        dom.statusLines.textContent = `Pages: ${app.pdfPageCount || 0}`;
+      } else if (app.kind === "csv") {
+        const rows = parseSeparatedRows(app.text, app.ext === ".tsv" ? "\t" : ",");
+        dom.statusLines.textContent = `Rows: ${rows.length}`;
+      } else {
+        dom.statusLines.textContent = `Lines: ${lines}`;
+      }
+
+      dom.statusType.textContent = `Type: ${app.ext || app.kind}`;
+      dom.statusChars.textContent = `Chars: ${chars.toLocaleString()}`;
+      dom.statusEncoding.textContent = "Encoding: UTF-8";
+      dom.statusZoom.textContent = `Zoom: ${zoom}`;
+    };
+
+    const saveRecentFile = (file) => {
+      const item = {
+        name: file.name,
+        ext: getExt(file.name),
+        size: file.size,
+        date: file.lastModified,
+        opened: Date.now()
+      };
+
+      app.recent = app.recent.filter(old => old.name !== item.name || old.size !== item.size);
+      app.recent.unshift(item);
+      app.recent = app.recent.slice(0, 8);
+      localStorage.setItem("filescope_recent", JSON.stringify(app.recent));
+      showRecentFiles();
+    };
+
+    const loadRecentFiles = () => {
+      try {
+        app.recent = JSON.parse(localStorage.getItem("filescope_recent") || "[]");
+      } catch (err) {
+        app.recent = [];
+      }
+    };
+
+    const showRecentFiles = () => {
+      if (!app.recent.length) {
+        dom.recentBox.classList.remove("show");
+        dom.recentGrid.innerHTML = "";
+        return;
+      }
+
+      dom.recentBox.classList.add("show");
+      dom.recentGrid.innerHTML = "";
+
+      app.recent.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "recent-card";
+        card.innerHTML = `
+          <div class="recent-icon">${escapeHtml(getBadgeName(item.ext)).slice(0, 3)}</div>
+          <div>
+            <div class="recent-name">${escapeHtml(item.name)}</div>
+            <div class="recent-meta">${niceSize(item.size)} • ${niceDate(item.opened)}</div>
+          </div>
+        `;
+        card.addEventListener("click", () => {
+          showToast(`Re-open ${item.name} from your device to view it.`, "warn");
+        });
+        dom.recentGrid.appendChild(card);
+      });
+    };
+
+    // =========================
+    // 13. THEME AND TABS
+    // =========================
+    // Light mode swaps CSS variables and the highlight.js theme.
+    const applyTheme = () => {
+      document.body.classList.toggle("light", app.theme === "light");
+      dom.themeBtn.textContent = app.theme === "light" ? "🌙" : "☀";
+      dom.highlightTheme.href = app.theme === "light"
+        ? "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css"
+        : "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css";
+    };
+
+    const showTab = (name) => {
+      const about = name === "about";
+      dom.viewerScreen.classList.toggle("active", !about);
+      dom.aboutScreen.classList.toggle("active", about);
+      dom.viewerTab.classList.toggle("active", !about);
+      dom.aboutTab.classList.toggle("active", about);
+      dom.tabs.classList.toggle("about-on", about);
+    };
+
+    // =========================
+    // 14. SPONGY EYES MASCOT
+    // =========================
+    // The pupils follow the pointer smoothly, even before clicking the page.
+    const eyeData = [
+      { x: 0, y: 0, targetX: 0, targetY: 0 },
+      { x: 0, y: 0, targetX: 0, targetY: 0 }
+    ];
+
+    const pupilGroups = Array.from(document.querySelectorAll(".pupil-group"));
+    const eyeSvgs = Array.from(document.querySelectorAll(".eye-svg"));
+
+    const getEyeCenter = (svg) => {
+      const box = svg.getBoundingClientRect();
+      return {
+        x: box.left + box.width / 2,
+        y: box.top + box.height / 2
+      };
+    };
+
+    const moveEyeTarget = (event) => {
+      if (typeof event.clientX !== "number") return;
+
+      const now = performance.now();
+      const dx = event.clientX - app.lastMouseX;
+      const dy = event.clientY - app.lastMouseY;
+      const time = Math.max(1, now - app.lastMouseTime);
+      const speed = Math.sqrt(dx * dx + dy * dy) / time * 1000;
+
+      app.lastMouseX = event.clientX;
+      app.lastMouseY = event.clientY;
+      app.lastMouseTime = now;
+      app.eyeTarget = { x: event.clientX, y: event.clientY };
+
+      if (speed > 400) {
+        dom.eyesWrap.classList.add("surprised");
+        clearTimeout(dom.eyesWrap.surpriseTimer);
+        dom.eyesWrap.surpriseTimer = setTimeout(() => {
+          dom.eyesWrap.classList.remove("surprised");
+        }, 400);
+      }
+    };
+
+    window.addEventListener("pointermove", moveEyeTarget, { passive: true });
+    document.addEventListener("pointermove", moveEyeTarget, { passive: true });
+    window.addEventListener("mousemove", moveEyeTarget, { passive: true });
+
+    const animateEyes = () => {
+      let target = app.eyeTarget;
+
+      if (!target && !app.file) {
+        const box = dom.dropZone.getBoundingClientRect();
+        target = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      }
+
+      if (!target) {
+        target = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      }
+
+      eyeSvgs.forEach((svg, index) => {
+        const center = getEyeCenter(svg);
+        const dx = target.x - center.x;
+        const dy = target.y - center.y;
+        const angle = Math.atan2(dy, dx);
+        const distance = Math.min(7, Math.sqrt(dx * dx + dy * dy) / 18);
+
+        eyeData[index].targetX = Math.cos(angle) * distance;
+        eyeData[index].targetY = Math.sin(angle) * distance;
+
+        eyeData[index].x += (eyeData[index].targetX - eyeData[index].x) * 0.18;
+        eyeData[index].y += (eyeData[index].targetY - eyeData[index].y) * 0.18;
+
+        pupilGroups[index].setAttribute(
+          "transform",
+          `translate(${eyeData[index].x.toFixed(2)} ${eyeData[index].y.toFixed(2)})`
+        );
+      });
+
+      requestAnimationFrame(animateEyes);
+    };
+
+    const scheduleBlink = () => {
+      const delay = 3000 + Math.random() * 3000;
+
+      setTimeout(() => {
+        eyeSvgs.forEach(eye => eye.classList.add("blinking"));
+
+        setTimeout(() => {
+          eyeSvgs.forEach(eye => eye.classList.remove("blinking"));
+          scheduleBlink();
+        }, 340);
+      }, delay);
+    };
+
+    const happyEyes = () => {
+      const fileBar = document.querySelector(".file-info").getBoundingClientRect();
+
+      app.eyeTarget = { x: window.innerWidth / 2, y: fileBar.top - 80 };
+
+      setTimeout(() => {
+        app.eyeTarget = {
+          x: fileBar.left + 180,
+          y: fileBar.top + fileBar.height / 2
+        };
+      }, 450);
+
+      setTimeout(() => {
+        app.eyeTarget = null;
+      }, 1400);
+    };
+
+    // =========================
+    // 15. SMALL POLISH EFFECTS
+    // =========================
+    // Confetti is shown once a file loads successfully.
+    const makeConfetti = () => {
+      const colors = ["#3b82f6", "#06b6d4", "#10b981", "#f59e0b", "#a855f7"];
+      for (let i = 0; i < 5; i++) {
+        const dot = document.createElement("span");
+        dot.className = "confetti-dot";
+        dot.style.left = `${window.innerWidth / 2 + (i - 2) * 16}px`;
+        dot.style.top = `${window.innerHeight / 2}px`;
+        dot.style.background = colors[i];
+        dot.style.setProperty("--fly-x", `${(i - 2) * 35}px`);
+        document.body.appendChild(dot);
+        setTimeout(() => dot.remove(), 1000);
+      }
+    };
+
+    const expandOrCollapseJson = (collapse) => {
+      document.querySelectorAll(".json-child").forEach(child => child.classList.toggle("collapsed", collapse));
+      document.querySelectorAll(".json-toggle").forEach(toggle => toggle.textContent = collapse ? "▶" : "▼");
+    };
+
+    const jumpPdfPage = (page) => {
+      if (!app.pdfPageCount) return;
+      app.pdfCurrentPage = Math.max(1, Math.min(app.pdfPageCount, Number(page) || 1));
+      dom.pdfPageInput.value = app.pdfCurrentPage;
+      const canvas = document.getElementById(`pdf-page-${app.pdfCurrentPage}`);
+      if (canvas) canvas.scrollIntoView({ block: "start", behavior: "smooth" });
+      updateStatus();
+    };
+
+    // =========================
+    // 16. EVENT LISTENERS
+    // =========================
+    // All clicks, drag/drop, keyboard shortcuts, and viewer actions are wired here.
+    dom.browseBtn.addEventListener("click", () => dom.fileInput.click());
+    dom.fileInput.addEventListener("change", () => openFile(dom.fileInput.files[0]));
+
+    ["dragenter", "dragover"].forEach(name => {
+      dom.dropZone.addEventListener(name, (event) => {
+        event.preventDefault();
+        dom.dropZone.classList.add("drag-over");
+        dom.eyesWrap.classList.add("drag-eyes");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(name => {
+      dom.dropZone.addEventListener(name, (event) => {
+        event.preventDefault();
+        dom.dropZone.classList.remove("drag-over");
+        dom.eyesWrap.classList.remove("drag-eyes");
+      });
+    });
+
+    dom.dropZone.addEventListener("drop", (event) => {
+      const file = event.dataTransfer.files[0];
+      if (file) openFile(file);
+    });
+
+    dom.closeFileBtn.addEventListener("click", resetApp);
+    dom.copyBtn.addEventListener("click", copyText);
+    dom.downloadBtn.addEventListener("click", downloadFile);
+    dom.wrapBtn.addEventListener("click", () => {
+      app.wrap = !app.wrap;
+      renderFile();
+    });
+    dom.lineBtn.addEventListener("click", () => {
+      app.showLines = !app.showLines;
+      renderFile();
+    });
+    dom.rawBtn.addEventListener("click", () => {
+      app.rawMode = !app.rawMode;
+      renderFile();
+    });
+    dom.expandJsonBtn.addEventListener("click", () => expandOrCollapseJson(false));
+    dom.collapseJsonBtn.addEventListener("click", () => expandOrCollapseJson(true));
+    dom.fullImageBtn.addEventListener("click", () => {
+      if (app.kind === "image") window.open(app.dataUrl, "_blank");
+      if (app.kind === "svg") {
+        const blob = new Blob([app.text], { type: "image/svg+xml" });
+        window.open(URL.createObjectURL(blob), "_blank");
+      }
+    });
+    dom.fontDownBtn.addEventListener("click", () => changeFont(-1));
+    dom.fontUpBtn.addEventListener("click", () => changeFont(1));
+    dom.printBtn.addEventListener("click", () => window.print());
+
+    dom.searchToggleBtn.addEventListener("click", () => {
+      dom.searchWrap.classList.toggle("open");
+      if (dom.searchWrap.classList.contains("open")) dom.searchInput.focus();
+    });
+
+    dom.searchInput.addEventListener("input", () => {
+      app.searchText = dom.searchInput.value;
+      app.currentMatch = 0;
+      renderFile();
+    });
+
+    dom.searchInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === "ArrowDown") {
+        event.preventDefault();
+        jumpSearch(1);
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        jumpSearch(-1);
+      }
+    });
+
+    dom.nextMatchBtn.addEventListener("click", () => jumpSearch(1));
+    dom.prevMatchBtn.addEventListener("click", () => jumpSearch(-1));
+    dom.clearSearchBtn.addEventListener("click", () => {
+      app.searchText = "";
+      app.currentMatch = 0;
+      dom.searchInput.value = "";
+      renderFile();
+    });
+
+    dom.pdfPrevBtn.addEventListener("click", () => jumpPdfPage(app.pdfCurrentPage - 1));
+    dom.pdfNextBtn.addEventListener("click", () => jumpPdfPage(app.pdfCurrentPage + 1));
+    dom.pdfJumpBtn.addEventListener("click", () => jumpPdfPage(dom.pdfPageInput.value));
+    dom.pdfZoomSelect.addEventListener("change", () => {
+      app.pdfZoom = Number(dom.pdfZoomSelect.value);
+      renderPdfFile();
+    });
+
+    dom.viewerPanel.addEventListener("wheel", (event) => {
+      if (app.kind !== "image" || !event.ctrlKey) return;
+      event.preventDefault();
+      const amount = event.deltaY < 0 ? 0.1 : -0.1;
+      app.imageZoom = Math.max(0.1, Math.min(5, app.imageZoom + amount));
+      dom.viewerContent.style.setProperty("--image-zoom", app.imageZoom);
+      updateStatus();
+    }, { passive: false });
+
+    dom.themeBtn.addEventListener("click", () => {
+      app.theme = app.theme === "light" ? "dark" : "light";
+      localStorage.setItem("theme", app.theme);
+      applyTheme();
+      if (app.file && ["code", "text", "special"].includes(app.kind)) renderFile();
+    });
+
+    dom.viewerTab.addEventListener("click", () => showTab("viewer"));
+    dom.aboutTab.addEventListener("click", () => showTab("about"));
+
+    dom.clearRecentBtn.addEventListener("click", () => {
+      app.recent = [];
+      localStorage.removeItem("filescope_recent");
+      showRecentFiles();
+    });
+
+    document.addEventListener("keydown", (event) => {
+      const key = event.key.toLowerCase();
+
+      if (event.ctrlKey && key === "o") {
+        event.preventDefault();
+        dom.fileInput.click();
+      }
+
+      if (event.ctrlKey && key === "f") {
+        event.preventDefault();
+        if (!dom.searchWrap.classList.contains("hidden")) {
+          dom.searchWrap.classList.add("open");
+          dom.searchInput.focus();
+        }
+      }
+
+      if (event.ctrlKey && key === "w") {
+        event.preventDefault();
+        if (canReadText()) {
+          app.wrap = !app.wrap;
+          renderFile();
+        }
+      }
+
+      if (event.key === "Escape") {
+        if (dom.searchWrap.classList.contains("open")) {
+          dom.searchWrap.classList.remove("open");
+        } else if (app.file) {
+          resetApp();
+        }
+      }
+
+      if (event.ctrlKey && (event.key === "+" || event.key === "=")) {
+        event.preventDefault();
+        changeFont(1);
+      }
+
+      if (event.ctrlKey && event.key === "-") {
+        event.preventDefault();
+        changeFont(-1);
+      }
+    });
+
+    // =========================
+    // 17. STARTUP CHECKS
+    // =========================
+    // These run once when the page first opens.
+    const startApp = () => {
+      if (!window.FileReader) {
+        document.body.innerHTML = `
+          <div class="error-card">
+            <div class="warn-dot">!</div>
+            <h1>Browser not supported</h1>
+            <p>This browser does not support the File API. Try a modern version of Chrome, Edge, or Firefox.</p>
+          </div>
+        `;
+        return;
+      }
+
+      loadRecentFiles();
+      showRecentFiles();
+      applyTheme();
+      updateStatus();
+      animateEyes();
+      scheduleBlink();
+    };
+
+    startApp();
+  </script>
+</body>
+</html>
